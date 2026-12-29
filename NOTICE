@@ -1,0 +1,55 @@
+tinyasr-js
+Copyright 2026 yb
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+TinyASR
+-------
+This independent JavaScript binding targets the TinyASR engine by
+dkaraush and contributors. The WebAssembly engine and model files
+are obtained separately at runtime.
+
+Upstream revision c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+
+The upstream project licenses its code and models under Apache-2.0.
+The language list in src/packs.ts adapts the upstream web/index.html
+language picker to a TypeScript table with Git blob IDs. The SDK
+implements its own asset loading, caching, worker and session interfaces.
+
+Upstream credits
+----------------
+The models were trained primarily on YODAS v3 from ESPnet (CC BY 3.0).
+See the dataset card for source attribution.
+https://huggingface.co/datasets/espnet/yodas3
+https://creativecommons.org/licenses/by/3.0/
+
+The Uzbek model was developed in collaboration with kotib.ai, which
+contributed to data collection and benchmarking.
+https://kotib.ai/
+
+Silero VAD
+----------
+The voice activity detector is fetched separately with the model.
+https://github.com/snakers4/silero-vad
+
+MIT License
+
+Copyright (c) 2020-present Silero Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
