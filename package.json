@@ -32,7 +32,6 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/unit.test.mjs",
     "test:integration": "npm run build && node --test --test-concurrency=1 test/integration.test.mjs test/browser.test.mjs",
-    "demo": "npm run build && node examples/server.mjs",
     "prepack": "npm run build",
     "fixtures": "npm run build && node test/fixtures.mjs"
   },

@@ -1,15 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
-import { createDemoServer } from '../examples/server.mjs'
 
-test('browser import, demo, offline worker and streamed events', { timeout: 90000 }, async (t) => {
+test('browser import, file transcription, offline worker and streamed events', { timeout: 90000 }, async (t) => {
   const root = process.env.TINYASR_FIXTURES ?? '.cache/fixtures'
-  const server = createDemoServer({ local: false }).listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  t.after(() => server.close())
   const browser = await chromium.launch(
     process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : { channel: 'chrome' }
   )
@@ -21,7 +16,18 @@ test('browser import, demo, offline worker and streamed events', { timeout: 9000
   page.on('console', (msg) => {
     if (msg.type() === 'error') console.error(msg.text())
   })
-  await page.route('https://raw.githubusercontent.com/**', async (route) => {
+  // Keep the secure origin and all test resources inside the browser context.
+  const context = page.context()
+  await context.route('https://tinyasr.test/**', (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
+    if (pathname === '/speech.wav')
+      return route.fulfill({ path: resolve(root, 'speech.wav'), contentType: 'audio/wav' })
+    if (/^\/dist\/[a-z-]+\.js$/.test(pathname))
+      return route.fulfill({ path: resolve(pathname.slice(1)), contentType: 'text/javascript' })
+    return route.abort()
+  })
+  await context.route('https://raw.githubusercontent.com/**', async (route) => {
     const file = new URL(route.request().url()).pathname.split('/').pop()
     downloads.push(file)
     if (!['zh.tzf.gz', 'silero_vad.onnx.gz', 'tinyasr.wasm'].includes(file)) return route.abort()
@@ -30,39 +36,41 @@ test('browser import, demo, offline worker and streamed events', { timeout: 9000
       headers: { 'Access-Control-Allow-Origin': '*' }
     })
   })
-  await page.goto('http://127.0.0.1:' + server.address().port)
-  assert.deepEqual(errors, [])
-  assert.ok((await page.locator('option').count()) >= 75)
+  await page.goto('https://tinyasr.test/')
+  const count = await page.evaluate(async () => {
+    const { languages } = await import('/dist/index.js')
+    await import('/dist/browser-worker.js')
+    await import('/dist/browser.js')
+    return languages.length
+  })
+  assert.ok(count >= 75)
   assert.deepEqual(downloads, [])
-  await page.locator('#file').setInputFiles(resolve(root, 'speech.wav'))
-  await page.waitForFunction(
-    () =>
-      !document.querySelector('#choose').disabled &&
-      /完成|失败|未检测/.test(document.querySelector('#status').textContent)
-  )
-  const transcript = await page.textContent('#result')
-  assert.ok(transcript, await page.textContent('#status'))
+  const transcribe = (language) =>
+    page.evaluate(async (language) => {
+      const { createWorkerRecognizer } = await import('/dist/browser-worker.js')
+      const { browserCache, decodeAudio } = await import('/dist/browser.js')
+      const blob = await (await fetch('/speech.wav')).blob()
+      const pcm = await decodeAudio(new File([blob], 'speech.wav', { type: blob.type }))
+      const engine = await createWorkerRecognizer({ language, cache: browserCache() })
+      try {
+        return (await engine.transcribe(pcm)).text
+      } finally {
+        engine.dispose()
+      }
+    }, language)
+
+  const transcript = await transcribe('zh-Hans')
+  assert.ok(transcript)
   if (process.env.TINYASR_EXPECT) assert.equal(transcript, process.env.TINYASR_EXPECT)
   assert.equal(downloads.length, 3)
   await page.reload()
-  await page.evaluate(() => {
-    document.querySelector('#file').addEventListener(
-      'change',
-      (event) => {
-        window.sample = event.target.files[0]
-      },
-      { capture: true }
-    )
-  })
-  await page.locator('#language').selectOption('zh-Hant')
-  await page.locator('#file').setInputFiles(resolve(root, 'speech.wav'))
-  await page.waitForFunction(() => document.querySelector('#result').textContent.length > 0)
-  const traditional = await page.textContent('#result')
+  const traditional = await transcribe('zh-Hant')
+  assert.ok(traditional)
   const live = await page.evaluate(async () => {
-    const { createWorkerRecognizer } = await import('tinyasr-js/worker')
-    const { browserCache, decodeAudio } = await import('tinyasr-js/browser')
-    const { formatWords } = await import('tinyasr-js')
-    const pcm = await decodeAudio(window.sample)
+    const { createWorkerRecognizer } = await import('/dist/browser-worker.js')
+    const { browserCache, decodeAudio } = await import('/dist/browser.js')
+    const { formatWords } = await import('/dist/index.js')
+    const pcm = await decodeAudio(await (await fetch('/speech.wav')).arrayBuffer())
     const engine = await createWorkerRecognizer({ cache: browserCache() })
     try {
       const session = await engine.createSession()

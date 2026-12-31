@@ -55,7 +55,7 @@ export async function transcribeFile(file) {
 
 The browser decoder accepts formats supported by Web Audio. It downmixes and resamples to mono 16 kHz. File helpers decode the whole recording in memory. Reuse a recognizer across recordings to avoid repeated initialization.
 
-The worker entry selects Node worker_threads or a module Web Worker. Your browser bundler must support `new Worker(new URL(..., import.meta.url))`. In Vite development, exclude `tinyasr-js` from dependency pre-bundling if the worker URL is rewritten incorrectly. The repository demo uses native ESM and an import map.
+The worker entry selects Node worker_threads or a module Web Worker. Your browser bundler must support `new Worker(new URL(..., import.meta.url))`. In Vite development, exclude `tinyasr-js` from dependency pre-bundling if the worker URL is rewritten incorrectly.
 
 For synchronous inference after asynchronous initialization, use `createRecognizer` from `tinyasr-js` with the same options. Its methods run on the calling thread. Prefer workers for interactive UIs and servers.
 
@@ -106,10 +106,9 @@ A partial replaces the previous draft. Commit appends final tokens. An eou event
 ```sh
 npm ci
 npm test
-npm run demo
 ```
 
-Open http://127.0.0.1:4173 and drop in an audio file or record with your microphone. To provide a local sample, place a WAV file at `.cache/demo/mandarin.wav`. The demo serves that file on localhost. Run the CLI example with `node examples/transcribe.mjs speech.wav zh-Hans`.
+Run the CLI example with `node examples/transcribe.mjs speech.wav en`. Replace `en` with the language of your recording.
 
 For integration tests, run `npm run fixtures` and supply a short spoken Mandarin mono PCM16 16 kHz WAV at `.cache/fixtures/speech.wav`. Run `npm run test:integration` with Google Chrome installed or set CHROME_BIN to a Chromium executable. Optionally set TINYASR_EXPECT to the expected transcript. The browser test serves downloaded assets locally and checks import, reuse, file and streaming behavior. Fixtures and caches are excluded from git and npm.
 
