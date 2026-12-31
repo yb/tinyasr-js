@@ -8,6 +8,7 @@ import { createWorkerRecognizer } from 'tinyasr-js/worker'
 const root = process.env.TINYASR_FIXTURES ?? '.cache/fixtures'
 const pcm = await readWav(root + '/speech.wav')
 const bytes = {
+  language: 'zh-Hans',
   model: await readFile(root + '/zh.tzf.gz'),
   wasm: await readFile(root + '/tinyasr.wasm'),
   vad: await readFile(root + '/silero_vad.onnx.gz')
@@ -74,12 +75,52 @@ test('validated cache supports offline reload and recovery after corruption', as
       await cache.set(key, b)
     }
   }
-  ;(await createRecognizer({ cache: writer })).dispose()
+  ;(await createRecognizer({ language: 'zh-Hans', cache: writer })).dispose()
   assert.equal(hits.length, 3)
-  ;(await createRecognizer({ cache })).dispose()
+  ;(await createRecognizer({ language: 'zh-Hans', cache })).dispose()
   assert.equal(hits.length, 3)
   await cache.set(keys['tinyasr.wasm'], new Uint8Array([0]))
-  ;(await createRecognizer({ cache })).dispose()
+  ;(await createRecognizer({ language: 'zh-Hans', cache })).dispose()
   assert.equal(hits.length, 4)
   assert.equal(hits.at(-1), 'tinyasr.wasm')
+})
+
+test('auto detects each recording before loading a pack and replays buffered audio', async (t) => {
+  const requests = []
+  const lid = await readFile(root + '/tinylid.bin.gz')
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const name = url.split('/').pop()
+    requests.push(name)
+    if (name === 'tinylid.bin.gz') return new Response(lid)
+    assert.equal(name, 'zh.tzf.gz')
+    return new Response(bytes.model)
+  })
+  const asr = await createWorkerRecognizer({ wasm: bytes.wasm, vad: bytes.vad })
+  t.after(() => asr.dispose())
+  const silence = new Float32Array(16000)
+  await assert.rejects(asr.transcribe(silence), /Specify language/)
+  const empty = await asr.createSession()
+  assert.deepEqual(await empty.push(silence), [])
+  await assert.rejects(empty.finish(), /Specify language/)
+  assert.deepEqual(requests, ['tinylid.bin.gz'])
+  const result = await asr.transcribe(pcm)
+  assert.equal(result.language, 'zh-Hans')
+  assert.ok(result.text)
+  const session = await asr.createSession()
+  const events = []
+  for (let i = 0; i < pcm.length; i += 1600) {
+    events.push(...(await session.push(pcm.subarray(i, i + 1600))))
+  }
+  events.push(...(await session.finish()))
+  const text = formatWords(events.filter((e) => e.type === 'commit').flatMap((e) => e.words))
+  assert.ok(text)
+  if (process.env.TINYASR_EXPECT) {
+    assert.equal(result.text, process.env.TINYASR_EXPECT)
+    assert.equal(text, process.env.TINYASR_EXPECT)
+  }
+  assert.deepEqual(requests, ['tinylid.bin.gz', 'zh.tzf.gz'])
+  await assert.rejects(session.finish(), /closed/)
+  await assert.rejects(asr.transcribe(silence), /Specify language/)
+  asr.dispose()
+  await assert.rejects(asr.createSession(), /disposed/)
 })

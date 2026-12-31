@@ -26,19 +26,45 @@ test('formatting preserves joined characters, punctuation and spaces', () => {
   assert.equal(formatWords([]), '')
 })
 
+test('automatic selection is limited to workers with built-in ASR packs', async (t) => {
+  t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected download'))
+  for (const language of [undefined, 'auto', ' AUTO ']) {
+    await assert.rejects(createRecognizer({ language }), /Specify a language/)
+    await assert.rejects(
+      createWorkerRecognizer({ language, model: new Uint8Array() }),
+      /Specify a language/
+    )
+  }
+  await assert.rejects(createRecognizer(), /Specify a language/)
+  await assert.rejects(createWorkerRecognizer({ language: '' }), /language code/)
+  await assert.rejects(createWorkerRecognizer({ beam: 0 }), /beam/)
+  assert.throws(() => modelFile('auto'), /No built-in model/)
+})
+
+test('an unverified detector is rejected before worker initialization', async (t) => {
+  const bad = new Uint8Array([1, 2, 3])
+  t.mock.method(globalThis, 'fetch', async () => new Response(bad))
+  await assert.rejects(createWorkerRecognizer({ wasm: bad, vad: bad }), /mismatch.*tinylid/)
+})
+
 for (const create of [createRecognizer, createWorkerRecognizer]) {
   test(create.name + ' rejects bad options, cancellation and invalid binaries', async () => {
     await assert.rejects(create({ language: 'unknown' }), /No built-in model/)
-    await assert.rejects(create({ beam: 0 }), /beam/)
-    await assert.rejects(create({ signal: AbortSignal.abort() }), { name: 'AbortError' })
+    await assert.rejects(create({ language: 'en', beam: 0 }), /beam/)
+    await assert.rejects(create({ language: 'en', signal: AbortSignal.abort() }), {
+      name: 'AbortError'
+    })
     const bad = new Uint8Array([1, 2, 3])
-    await assert.rejects(create({ wasm: bad, model: bad, vad: bad }), /WebAssembly|magic|bytes/i)
+    await assert.rejects(
+      create({ language: 'en', wasm: bad, model: bad, vad: bad }),
+      /WebAssembly|magic|bytes/i
+    )
   })
 }
 test('rejects a tampered built-in asset before attempting to execute it', async () => {
   const bad = new Uint8Array([1, 2, 3])
   await assert.rejects(
-    createRecognizer({ baseURL: 'data:text/plain,invalid', model: bad, vad: bad }),
+    createRecognizer({ language: 'en', baseURL: 'data:text/plain,invalid', model: bad, vad: bad }),
     /mismatch/
   )
 })

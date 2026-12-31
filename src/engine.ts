@@ -39,7 +39,7 @@ export function formatWords(words: readonly Word[]): string {
   return words.map((word, i) => (i && !word.join ? ' ' : '') + word.text).join('')
 }
 
-async function unpack(bytes: Uint8Array) {
+export async function unpack(bytes: Uint8Array) {
   if (bytes[0] !== 31 || bytes[1] !== 139) return bytes
   const stream = new Response(bytes as Uint8Array<ArrayBuffer>).body!.pipeThrough(
     new DecompressionStream('gzip')
@@ -119,7 +119,7 @@ function bind(
     const file = newFile()
     const words: Word[] = []
     function drain() {
-      for (let r; (r = api.tinyasr_file_next(file));) {
+      for (let r; (r = api.tinyasr_file_next(file)); ) {
         for (const word of JSON.parse(read(r))) words.push(word)
       }
     }
@@ -130,7 +130,7 @@ function bind(
       })
       api.tinyasr_file_finish(file)
       drain()
-      return { text: formatWords(words), words }
+      return { language, text: formatWords(words), words }
     } finally {
       api.tinyasr_file_free(file)
     }

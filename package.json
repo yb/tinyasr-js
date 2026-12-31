@@ -1,6 +1,6 @@
 {
   "name": "tinyasr-js",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Unofficial TinyASR bindings for offline and streaming speech recognition in browsers and Node.js",
   "author": "yb",
   "license": "Apache-2.0",

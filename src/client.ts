@@ -1,3 +1,5 @@
+import { automatic } from './automatic.js'
+import type { Loaded } from './assets.js'
 import { loadAssets } from './assets.js'
 import type { Message, Reply, Request, Result } from './protocol.js'
 import type { RecognitionEvent, Transcript, RecognizerOptions } from './types.js'
@@ -25,6 +27,22 @@ type Spawn = (receive: (reply: Reply) => void, fail: (error: Error) => void) => 
 export async function connect(options: RecognizerOptions, spawn: Spawn): Promise<WorkerRecognizer> {
   // Resolve caller-relative URLs and use the caller's cache before crossing the worker boundary.
   const assets = await loadAssets(options)
+  const channel = await open(assets, spawn, options.signal)
+  if (assets.language !== 'auto') return fixed(channel)
+
+  const { wasm, vad, beam } = assets
+  const { cache, baseURL } = options
+  return automatic(
+    (pcm, final) => channel.request<string>({ op: 'detect', pcm, final }),
+    async (language, signal) => {
+      const pack = await loadAssets({ language, wasm, vad, beam, cache, baseURL, signal })
+      return fixed(await open(pack, spawn, signal))
+    },
+    channel.dispose
+  )
+}
+
+async function open(assets: Loaded, spawn: Spawn, signal?: AbortSignal) {
   let next = 0
   let closed = false
   const pending = new Map<
@@ -67,17 +85,28 @@ export async function connect(options: RecognizerOptions, spawn: Spawn): Promise
       }
     })
   }
-  const abort = () => fail(options.signal!.reason)
-  options.signal?.addEventListener('abort', abort, { once: true })
+  const abort = () => fail(signal!.reason)
+  signal?.addEventListener('abort', abort, { once: true })
   try {
-    options.signal?.throwIfAborted()
+    signal?.throwIfAborted()
     await request({ op: 'init', assets })
   } catch (e) {
     fail(e as Error)
     throw e
   } finally {
-    options.signal?.removeEventListener('abort', abort)
+    signal?.removeEventListener('abort', abort)
   }
+  return {
+    request,
+    get closed() {
+      return closed
+    },
+    dispose: () => fail(Error('Recognizer disposed'))
+  }
+}
+
+function fixed(channel: Awaited<ReturnType<typeof open>>): WorkerRecognizer {
+  const { request, dispose } = channel
   return {
     transcribe: (pcm) => request<Transcript>({ op: 'transcribe', pcm }),
     async createSession() {
@@ -90,12 +119,12 @@ export async function connect(options: RecognizerOptions, spawn: Spawn): Promise
           return request<RecognitionEvent[]>({ op: 'finish', session })
         },
         async dispose() {
-          if (ended || closed) return
+          if (ended || channel.closed) return
           ended = true
           await request({ op: 'drop', session })
         }
       }
     },
-    dispose: () => fail(Error('Recognizer disposed'))
+    dispose
   }
 }

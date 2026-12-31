@@ -7,13 +7,16 @@ export interface AssetCache {
 }
 
 export interface RecognizerOptions {
-  /** Exact model language or script, e.g. en, zh-Hans (default), zh-Hant or yue. */
+  /** Workers default to 'auto'. Synchronous inference requires an explicit language. */
   language?: string
   /** Beam width for full-context decoding. Defaults to 4. */
   beam?: number
   /** URL or bytes. Only pass trusted assets. Compressed models are supported. */
   wasm?: Asset
+  /** A custom ASR model requires an explicit language. */
   model?: Asset
+  /** Optional TinyLID model URL or bytes for automatic language detection. */
+  lid?: Asset
   vad?: Asset
   /** Optional mirror of the upstream directory, including web/ and models/. */
   baseURL?: string | URL
@@ -30,6 +33,8 @@ export interface Word {
   join?: boolean
 }
 export interface Transcript {
+  /** Model language code selected for this recording. */
+  language: string
   text: string
   words: Word[]
 }
